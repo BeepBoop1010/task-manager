@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Manager</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f5f5f5;
+      color: #222;
+      padding: 2rem;
+    }
+
+    h1 { font-size: 1.75rem; margin-bottom: 2rem; }
+    h2 { font-size: 1.2rem; margin-bottom: 1rem; color: #444; }
+
+    section {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    /* ── Table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid #eee; }
+    th { background: #fafafa; font-weight: 600; color: #555; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f9f9f9; }
+    #no-tasks { color: #999; font-size: 0.9rem; padding: 0.75rem 0; display: none; }
+
+    /* ── Form ── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem 1.25rem;
+    }
+    .form-grid .full-width { grid-column: 1 / -1; }
+
+    label { display: block; font-size: 0.8rem; font-weight: 600; color: #555; margin-bottom: 0.3rem; }
+
+    input[type="text"],
+    input[type="date"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 0.5rem 0.7rem;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      background: #fff;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #555;
+    }
+    textarea { resize: vertical; min-height: 70px; }
+
+    /* ── Buttons ── */
+    .btn {
+      padding: 0.5rem 1.1rem;
+      border: none;
+      border-radius: 5px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary   { background: #222; color: #fff; }
+    .btn-primary:hover { background: #444; }
+    .btn-secondary { background: #e8e8e8; color: #333; }
+    .btn-secondary:hover { background: #d5d5d5; }
+    .btn-danger    { background: #fee2e2; color: #b91c1c; }
+    .btn-danger:hover { background: #fecaca; }
+    .btn-sm { padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+    .btn:disabled  { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── AI section ── */
+    .suggest-row { display: flex; gap: 0.75rem; align-items: flex-start; }
+    .suggest-row textarea { flex: 1; min-height: 60px; }
+
+    #suggest-result {
+      margin-top: 1rem;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 6px;
+      padding: 1rem;
+      display: none;
+    }
+    #suggest-result h3 { font-size: 0.85rem; font-weight: 700; color: #166534; margin-bottom: 0.6rem; }
+    .result-grid { display: grid; grid-template-columns: 120px 1fr; gap: 0.3rem 0.5rem; font-size: 0.875rem; }
+    .result-grid .label { color: #555; font-weight: 600; }
+    .result-actions { margin-top: 0.9rem; display: flex; gap: 0.5rem; }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge-LOW       { background: #e0f2fe; color: #0369a1; }
+    .badge-MEDIUM    { background: #fef9c3; color: #854d0e; }
+    .badge-HIGH      { background: #fee2e2; color: #b91c1c; }
+    .badge-TODO      { background: #f1f5f9; color: #475569; }
+    .badge-IN_PROGRESS { background: #ede9fe; color: #6d28d9; }
+    .badge-DONE      { background: #dcfce7; color: #166534; }
+
+    /* ── Feedback ── */
+    #feedback {
+      padding: 0.65rem 1rem;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
+      display: none;
+    }
+    #feedback.success { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    #feedback.error   { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor;
+               border-top-color: transparent; border-radius: 50%; animation: spin 0.6s linear infinite;
+               vertical-align: middle; margin-right: 0.4rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <h1>Task Manager</h1>
+
+  <div id="feedback" role="alert"></div>
+
+  <!-- ── Section 1: Task List ─────────────────────────────────── -->
+  <section>
+    <h2>All Tasks</h2>
+    <p id="no-tasks">No tasks yet. Create one below.</p>
+    <table id="task-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Title</th>
+          <th>Description</th>
+          <th>Due Date</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="task-body"></tbody>
+    </table>
+  </section>
+
+  <!-- ── Section 2: Create Task Form ──────────────────────────── -->
+  <section>
+    <h2>Create New Task</h2>
+    <form id="task-form" autocomplete="off">
+      <div class="form-grid">
+        <div>
+          <label for="f-title">Title *</label>
+          <input type="text" id="f-title" placeholder="e.g. Submit quarterly report" required />
+        </div>
+        <div>
+          <label for="f-dueDate">Due Date</label>
+          <input type="date" id="f-dueDate" />
+        </div>
+        <div>
+          <label for="f-priority">Priority *</label>
+          <select id="f-priority" required>
+            <option value="">— select —</option>
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+          </select>
+        </div>
+        <div>
+          <label for="f-status">Status *</label>
+          <select id="f-status" required>
+            <option value="">— select —</option>
+            <option value="TODO">To Do</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="DONE">Done</option>
+          </select>
+        </div>
+        <div class="full-width">
+          <label for="f-description">Description</label>
+          <textarea id="f-description" placeholder="Optional details…"></textarea>
+        </div>
+        <div class="full-width" style="display:flex; gap:0.5rem;">
+          <button type="submit" class="btn btn-primary" id="submit-btn">Add Task</button>
+          <button type="button" class="btn btn-secondary" id="clear-btn">Clear</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- ── Section 3: AI Suggest ─────────────────────────────────── -->
+  <section>
+    <h2>AI Task Suggestion</h2>
+    <p style="font-size:0.85rem; color:#666; margin-bottom:0.75rem;">
+      Describe what you need to do in plain English and the AI will structure it as a task.
+    </p>
+    <div class="suggest-row">
+      <textarea id="suggest-input" placeholder="e.g. Remind me to submit the quarterly report before Friday, it's urgent"></textarea>
+      <button class="btn btn-primary" id="suggest-btn" onclick="handleSuggest()">Suggest</button>
+    </div>
+
+    <div id="suggest-result">
+      <h3>Suggested Task</h3>
+      <div class="result-grid">
+        <span class="label">Title</span>       <span id="r-title"></span>
+        <span class="label">Description</span> <span id="r-description"></span>
+        <span class="label">Due Date</span>    <span id="r-dueDate"></span>
+        <span class="label">Priority</span>    <span id="r-priority"></span>
+        <span class="label">Status</span>      <span id="r-status"></span>
+      </div>
+      <div class="result-actions">
+        <button class="btn btn-primary btn-sm" onclick="usesuggestion()">Use this task</button>
+        <button class="btn btn-secondary btn-sm" onclick="dismissSuggestion()">Dismiss</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const API = '/api/tasks';
+    let lastSuggestion = null;
+
+    // ── Helpers ───────────────────────────────────────────────────
+
+    function showFeedback(message, type = 'success') {
+      const el = document.getElementById('feedback');
+      el.textContent = message;
+      el.className = type;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 4000);
+    }
+
+    function badge(value, type) {
+      return `<span class="badge badge-${value}">${value.replace('_', ' ')}</span>`;
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '—';
+      const [y, m, d] = iso.split('-');
+      return `${y}-${m}-${d}`;
+    }
+
+    // ── Task List ─────────────────────────────────────────────────
+
+    async function loadTasks() {
+      try {
+        const res = await fetch(API);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const tasks = await res.json();
+        renderTasks(tasks);
+      } catch (err) {
+        showFeedback('Failed to load tasks: ' + err.message, 'error');
+      }
+    }
+
+    function renderTasks(tasks) {
+      const tbody = document.getElementById('task-body');
+      const noTasks = document.getElementById('no-tasks');
+      tbody.innerHTML = '';
+
+      if (tasks.length === 0) {
+        noTasks.style.display = 'block';
+        document.getElementById('task-table').style.display = 'none';
+        return;
+      }
+
+      noTasks.style.display = 'none';
+      document.getElementById('task-table').style.display = 'table';
+
+      tasks.forEach(t => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${t.id}</td>
+          <td>${escHtml(t.title)}</td>
+          <td>${escHtml(t.description || '—')}</td>
+          <td>${formatDate(t.dueDate)}</td>
+          <td>${badge(t.priority)}</td>
+          <td>${badge(t.status)}</td>
+          <td>
+            <button class="btn btn-danger btn-sm" onclick="deleteTask(${t.id})">Delete</button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function escHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
+    // ── Create Task ───────────────────────────────────────────────
+
+    document.getElementById('task-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>Saving…';
+
+      const payload = {
+        title:       document.getElementById('f-title').value.trim(),
+        description: document.getElementById('f-description').value.trim() || null,
+        dueDate:     document.getElementById('f-dueDate').value || null,
+        priority:    document.getElementById('f-priority').value,
+        status:      document.getElementById('f-status').value,
+      };
+
+      try {
+        const res = await fetch(API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `HTTP ${res.status}`);
+        }
+
+        clearForm();
+        await loadTasks();
+        showFeedback('Task created successfully.');
+      } catch (err) {
+        showFeedback('Failed to create task: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Add Task';
+      }
+    });
+
+    document.getElementById('clear-btn').addEventListener('click', clearForm);
+
+    function clearForm() {
+      document.getElementById('task-form').reset();
+    }
+
+    // ── Delete Task ───────────────────────────────────────────────
+
+    async function deleteTask(id) {
+      if (!confirm(`Delete task #${id}?`)) return;
+      try {
+        const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await loadTasks();
+        showFeedback(`Task #${id} deleted.`);
+      } catch (err) {
+        showFeedback('Failed to delete task: ' + err.message, 'error');
+      }
+    }
+
+    // ── AI Suggest ────────────────────────────────────────────────
+
+    async function handleSuggest() {
+      const input = document.getElementById('suggest-input').value.trim();
+      if (!input) {
+        showFeedback('Please enter a description first.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('suggest-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>Thinking…';
+      document.getElementById('suggest-result').style.display = 'none';
+
+      try {
+        const res = await fetch(`${API}/suggest`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ description: input }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `HTTP ${res.status}`);
+        }
+
+        lastSuggestion = await res.json();
+        displaySuggestion(lastSuggestion);
+      } catch (err) {
+        showFeedback('AI suggestion failed: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Suggest';
+      }
+    }
+
+    function displaySuggestion(task) {
+      document.getElementById('r-title').textContent       = task.title || '—';
+      document.getElementById('r-description').textContent = task.description || '—';
+      document.getElementById('r-dueDate').textContent     = formatDate(task.dueDate);
+      document.getElementById('r-priority').innerHTML      = badge(task.priority);
+      document.getElementById('r-status').innerHTML        = badge(task.status);
+      document.getElementById('suggest-result').style.display = 'block';
+    }
+
+    function usesuggestion() {
+      if (!lastSuggestion) return;
+      document.getElementById('f-title').value       = lastSuggestion.title || '';
+      document.getElementById('f-description').value = lastSuggestion.description || '';
+      document.getElementById('f-dueDate').value     = lastSuggestion.dueDate || '';
+      document.getElementById('f-priority').value    = lastSuggestion.priority || '';
+      document.getElementById('f-status').value      = lastSuggestion.status || '';
+      dismissSuggestion();
+      document.getElementById('f-title').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showFeedback('Form pre-filled from AI suggestion — review and save when ready.');
+    }
+
+    function dismissSuggestion() {
+      document.getElementById('suggest-result').style.display = 'none';
+      document.getElementById('suggest-input').value = '';
+      lastSuggestion = null;
+    }
+
+    // ── Init ──────────────────────────────────────────────────────
+    loadTasks();
+  </script>
+
+</body>
+</html>
